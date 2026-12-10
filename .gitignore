@@ -1,0 +1,7 @@
+data/
+.gradio/
+.ipynb_checkpoints/
+__pycache__/
+*.pth
+!mobilenet_v2_finetuned.pth
+DL Project Guidlines.pdf
