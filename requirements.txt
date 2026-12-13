@@ -1,8 +1,10 @@
-torch
-torchvision
+torch>=2.0
+torchvision>=0.15
+numpy
 scikit-learn
 matplotlib
 seaborn
 Pillow
 tqdm
-gradio
+gradio>=4.0
+jupyter
