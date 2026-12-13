@@ -7,11 +7,11 @@ Ragab, M., Alshehri, S., Abdel Azim, G., Aldawsari, H. M., Noor, A., Alyami, J.,
 
 - Task: binary classification (COVID-19 vs. normal) of chest X-ray images
 - Data: Dataset A (309 images) and Dataset B (516 images)
-- Model: ImageNet-pretrained MobileNetV2, global average pooling, dropout, and a dense softmax layer, trained in two stages (frozen backbone, then full fine-tuning)
-- Results: accuracy 95.08% (Dataset A) and 100% (Dataset B); ROC AUC 0.95 and 1.0
+- Model: ImageNet-pretrained MobileNetV2, global average pooling, dropout, and a dense softmax layer, trained in two stages (frozen backbone, then fine-tuning at a lower learning rate)
+- Results (Tables 5 to 8): final accuracy 95.08% (Dataset A) and 100% (Dataset B); ROC AUC 0.95 and 1.0. The paper uses a 20% validation split and no separate test set, so these are validation results.
 
 ## Dataset
-- Source: [Eye Diseases Classification on Kaggle](https://www.kaggle.com/datasets/gunavenkatdoddi/eye-diseases-classification)
+- Source: [Eye Diseases Classification on Kaggle](https://www.kaggle.com/datasets/gunavenkatdoddi/eye-diseases-classification) by Guna Venkat Doddi
 - Total images: 4,217
 - Classes: cataract (1,038), diabetic_retinopathy (1,098), glaucoma (1,007), normal (1,074)
 - Split: 70% train (2,951), 15% validation (632), 15% test (634)
@@ -33,10 +33,10 @@ All models: resize, convert to RGB, and normalize with ImageNet mean `[0.485, 0.
 | Backbone | MobileNetV2, ImageNet | MobileNetV2, ImageNet | MobileNetV2, ImageNet | 2 conv layers, from scratch |
 | Head | Avg pooling, dropout, dense softmax | Avg pooling, Dropout(0.5), Linear(1280->4) | Avg pooling, Dropout(0.3), Linear(1280->256), ReLU, Dropout(0.2), Linear(256->4) | Avg pooling, Linear(32->4) |
 | Stage 1 | Frozen backbone, Adam lr 1e-3, 10 epochs | Frozen backbone, Adam lr 1e-3, 10 epochs | - | - |
-| Stage 2 | Full backbone unfrozen, lr 1e-5, 31 epochs | Full backbone unfrozen, lr 1e-5, 5 epochs | Last blocks (`features[17:]`) unfrozen, Adam lr 1e-4, 5 epochs | Adam lr 1e-3, 3 epochs |
-| Batch size | 30 | 30 | 32 | 32 |
+| Stage 2 | Fine-tuning, lr 1e-5, 31 epochs (layers unfrozen not stated) | Full backbone unfrozen, lr 1e-5, 5 epochs | Last blocks (`features[17:]`) unfrozen, Adam lr 1e-4, 5 epochs | Adam lr 1e-3, 3 epochs |
+| Batch size | 30 (32 in the data generator description) | 30 | 32 | 32 |
 | Dropout | 0.3 to 0.5 | 0.5 | 0.3 and 0.2 | - |
-| Loss | Categorical cross-entropy | Cross-entropy | Cross-entropy | Cross-entropy |
+| Loss | Binary cross-entropy (text) with categorical class mode | Cross-entropy | Cross-entropy | Cross-entropy |
 | Trainable params | - | 5,124 (stage 1), 2,228,996 (stage 2) | 1,215,044 | 5,220 |
 | Framework | Keras | PyTorch | PyTorch | PyTorch |
 
@@ -47,10 +47,23 @@ Baseline layers: Conv(3->16, 3x3) + ReLU + MaxPool, Conv(16->32, 3x3) + ReLU + M
 - The paper rescales pixels to [0, 1] with feature-wise centering; ImageNet normalization is used here because the PyTorch pretrained weights expect it.
 - The paper uses a validation split only (20%); this project adds a separate test set.
 - Four output classes instead of two.
+- The width shift in the paper is [-20, 20] pixels; at 128 x 128 this is approximated as a fraction of 0.16.
+- The paper does not say which layers are unfrozen in fine-tuning; unfreezing the whole backbone in stage 2 is our assumption.
+- BatchNorm: in Keras, `trainable = False` also keeps BatchNorm layers in inference mode. In PyTorch, `model.train()` still updates BatchNorm running statistics while the backbone weights are frozen, so stage 1 is not identical to the paper. This may contribute to the lower accuracy.
 
-## Results (test set, n = 634)
+### Inconsistencies in the paper and our choices
+| Topic | What the paper says | Our choice |
+|---|---|---|
+| Optimizer | RMSprop lr 1e-4 (method steps) and Adam lr 1e-3 / 1e-5 (Evaluation Results) | Adam, from the Evaluation Results section where the experiments are described |
+| Batch size | 32 (data generator) and 30 (Evaluation Results) | 30 |
+| Dropout | 0.3 and 0.4 (abstract), 0.4 and 0.5 (Evaluation Results), 0.5 (Dataset B 10-epoch run) | 0.5 |
+| Head | "conv2d + dropout + softmax" (Figure 2 text) and "average pooling + dense" (method steps) | Average pooling + dropout + dense. This matches the paper's 2,562 trainable parameters (1280 x 2 + 2); ours has 5,124 (1280 x 4 + 4) |
+| Loss | `binary_crossentropy` with `class_mode="categorical"` | Cross-entropy over 4 classes |
+| Accuracy on Dataset A | 95.8% (abstract), 95.08% (Table 5), 99.9% (conclusion); the Table 7 confusion matrix (19 2 / 0 11) gives 93.75% | Table 5 values are reported |
 
-| Model | Seeds | Test accuracy | Macro F1 | Macro AUC |
+## Results (our models: test set, n = 634)
+
+| Model | Seeds | Accuracy | F1 (macro for ours) | AUC (macro OvR for ours) |
 |---|---|---:|---:|---:|
 | Paper, Dataset A (reported) | - | 95.08% | 0.950 | 0.95 |
 | Paper, Dataset B (reported) | - | 100% | 1.000 | 1.00 |
@@ -58,7 +71,7 @@ Baseline layers: Conv(3->16, 3x3) + ReLU + MaxPool, Conv(16->32, 3x3) + ReLU + M
 | Paper model (ours) | 42, 123, 999 | 70.24% +/- 0.15% | 0.6970 (seed 42) | 0.9069 (seed 42) |
 | Improved model | 42, 123, 999 | 89.75% +/- 0.45% | 0.8939 (seed 42) | 0.9838 (seed 42) |
 
-Paper results come from its Tables 5, 6 and 8 and are on a different dataset (binary chest X-rays), so they are not directly comparable.
+Paper results come from its Tables 5, 6 and 8. They are binary (not macro), measured on the paper's validation split, and on a different dataset (chest X-rays), so they are not directly comparable.
 
 ### Results per seed
 The split stays fixed; the seed changes only training randomness (head initialization, shuffle order, augmentation and dropout).
@@ -98,7 +111,7 @@ Compared with the paper model, the improved model:
 - uses a wider head with two dropout layers,
 - uses milder augmentation.
 
-Both models use the same split and three seeds each. The improved model was chosen on validation accuracy (about 89% vs. about 73% for the paper model). Mean test accuracy rose from 70.24% to 89.75%. The changes were tested together, so the gain cannot be attributed to any single change. A likely factor is the higher input resolution, since fundus lesions are small, but this was not tested separately. Both models were not run on the paper's dataset, so no claim is made of beating the paper itself.
+Both models use the same split and three seeds each. The improved model was chosen on validation accuracy (about 89% vs. about 73% for the paper model). Mean test accuracy rose from 70.24% to 89.75%. The changes were tested together, so the gain cannot be attributed to any single change. A likely factor is the higher input resolution, since fundus lesions are small, but this was not tested separately. Neither model was run on the paper's dataset, so no claim is made of beating the paper itself.
 
 ## Figures
 Paper model (seed 42; the dashed line marks the start of stage 2):
@@ -126,7 +139,14 @@ Baseline CNN:
 
 ## How to Run
 1. Install dependencies: `pip install -r requirements.txt`
-2. Download the dataset from Kaggle and extract it into `data/` with one folder per class
+2. Download the dataset from [Kaggle](https://www.kaggle.com/datasets/gunavenkatdoddi/eye-diseases-classification), extract it, and rename (or move) the extracted folder to `data/` next to the notebooks, so that it contains the four class folders:
+   ```
+   data/
+     cataract/
+     diabetic_retinopathy/
+     glaucoma/
+     normal/
+   ```
 3. Run the notebooks in order (01 to 05)
 
 ### Run the demo
@@ -136,8 +156,9 @@ Baseline CNN:
 The dataset and the weights of the baseline and paper models are not included in the repository because of their size. Running the notebooks recreates them.
 
 ## Limitations
-- Short CPU training; stage 2 of the paper model is shorter than in the paper
+- Short CPU training; stage 2 of the paper model ran 5 epochs instead of 31 and validation accuracy was still rising, so the paper model is likely undertrained
+- The baseline was trained for only 3 epochs and was still improving
 - Random split, not stratified; no check for multiple images of the same patient across splits
-- The improvement combines several changes, so their individual effects are unknown
+- The improvement combines several changes, so their individual effects are unknown; part of the gap may come from the paper model's shortened training
 - Single dataset; results may not transfer to other fundus datasets
 - Educational project only, not a medical diagnostic tool
