@@ -37,11 +37,11 @@ def predict_eye_disease(image):
     
     # Ensure RGB format
     image = image.convert("RGB")
-    tensor = inference_transform(image).unsqueeze(0)
+    tensor = inference_transform(image).unsqueeze(0) #Add batch dimension
     
     with torch.no_grad():
         outputs = model(tensor)
-        probabilities = torch.softmax(outputs, dim=1)[0]
+        probabilities = torch.softmax(outputs, dim=1)[0] #Get probabilities for the single image
         
     return {classes[i]: float(probabilities[i]) for i in range(len(classes))}
 
