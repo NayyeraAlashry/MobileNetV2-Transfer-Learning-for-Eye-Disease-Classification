@@ -11,7 +11,7 @@ Ragab, M., Alshehri, S., Abdel Azim, G., Aldawsari, H. M., Noor, A., Alyami, J.,
 - Results: accuracy 95.08% (Dataset A) and 100% (Dataset B); ROC AUC 0.95 and 1.0
 
 ## Dataset
-- Source: [Eye Diseases Classification on Kaggle](https://www.kaggle.com/datasets/gunavenkatuday/eye-diseases-classification)
+- Source: [Eye Diseases Classification on Kaggle](https://www.kaggle.com/datasets/gunavenkatdoddi/eye-diseases-classification)
 - Total images: 4,217
 - Classes: cataract (1,038), diabetic_retinopathy (1,098), glaucoma (1,007), normal (1,074)
 - Split: 70% train (2,951), 15% validation (632), 15% test (634)
